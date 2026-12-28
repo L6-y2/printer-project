@@ -288,6 +288,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
 def get_local_ip() -> str:
     try:
+        hostname = socket.gethostname()
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            ip = info[4][0]
+            if ip.startswith("192.168.") or ip.startswith("10."):
+                return ip
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ip = s.getsockname()[0]
