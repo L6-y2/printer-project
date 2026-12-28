@@ -348,6 +348,13 @@ def main():
     # Auto-start server on launch
     ctrl.start(pin_var.get())
 
+    def poll_printer():
+        p = find_printer_name()
+        lbl_printer.config(text=f"الطابعة: {p or 'غير متصلة'}")
+        root.after(3000, poll_printer)
+
+    root.after(3000, poll_printer)
+
     def on_close():
         ctrl.stop()
         root.destroy()
