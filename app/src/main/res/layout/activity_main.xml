@@ -397,17 +397,27 @@
                     android:textColor="@color/text_primary" />
             </LinearLayout>
 
-            <!-- Print Action Button -->
+            <!-- Print Action Buttons -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPrintNow"
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
                 android:layout_marginTop="14dp"
                 android:backgroundTint="@color/accent_emerald"
-                android:text="إرسال للطباعة الآن"
+                android:text="إرسال للطباعة عبر الوايفاي"
                 android:textColor="@color/bg_primary"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPrintDirectOtg"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="8dp"
+                android:text="طباعة مباشرة عبر كابل OTG (بدون وايفاي)"
+                android:textColor="@color/accent_gold"
+                android:textSize="14sp" />
 
             <ProgressBar
                 android:id="@+id/pbPrint"
@@ -479,6 +489,17 @@
                     android:text="جاهز للتشغيل"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvUsbDiagnostics"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/bg_surface_alt"
+                    android:padding="10dp"
+                    android:text="اضغط (فحص التعريف والوصلة) للتأكد من استجابة الطابعة عبر OTG"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -522,13 +543,41 @@
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDiagnoseUsb"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="فحص التعريف والوصلة"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRefreshUsb"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="تحديث USB"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickTextTest"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="46dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="تحديث USB" />
+                        android:text="اختبار نص سريع"
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTestPage"
@@ -537,7 +586,8 @@
                         android:layout_height="46dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="صفحة اختبار" />
+                        android:text="صفحة اختبار رسوم"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

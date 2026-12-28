@@ -13,9 +13,13 @@ import java.io.OutputStream
 object Pcl5Encoder {
 
     private const val ESC = "\u001B"
+    private const val UEL = "\u001B%-12345X"
 
     fun writeJobHeader(out: OutputStream, options: PrintOptions) {
         val sb = StringBuilder()
+        sb.append(UEL)
+        sb.append("@PJL JOB NAME=\"LaserJetBridge\"\r\n")
+        sb.append("@PJL ENTER LANGUAGE = PCL\r\n")
         sb.append("${ESC}E") // Reset printer
         sb.append("${ESC}&l${options.paperSize.pclCode}A") // Paper size
         sb.append("${ESC}&l0O") // Portrait (landscape handled in bitmap rotation)
@@ -90,7 +94,17 @@ object Pcl5Encoder {
     }
 
     fun writeJobFooter(out: OutputStream) {
-        out.write("${ESC}E".toByteArray(Charsets.US_ASCII)) // Reset printer
+        out.write("${ESC}E${UEL}@PJL EOJ\r\n${UEL}".toByteArray(Charsets.US_ASCII))
+    }
+
+    fun buildSimpleTextTest(): ByteArray {
+        val text = "${UEL}@PJL JOB NAME=\"QuickTest\"\r\n@PJL ENTER LANGUAGE = PCL\r\n" +
+            "${ESC}E\r\n\r\n" +
+            "   LaserJet Bridge - Direct USB OTG Test\r\n" +
+            "   HP LaserJet 1010 Connected Successfully!\r\n" +
+            "   Copyright (c) Omar Mahmoud Kamal\r\n" +
+            "\u000C${ESC}E${UEL}@PJL EOJ\r\n${UEL}"
+        return text.toByteArray(Charsets.US_ASCII)
     }
 
     /**

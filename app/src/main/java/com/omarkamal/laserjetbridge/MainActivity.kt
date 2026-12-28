@@ -25,11 +25,15 @@ import com.omarkamal.laserjetbridge.model.FitMode
 import com.omarkamal.laserjetbridge.model.Orientation
 import com.omarkamal.laserjetbridge.model.PaperSize
 import com.omarkamal.laserjetbridge.model.PrintOptions
+import com.omarkamal.laserjetbridge.pcl.DocumentRenderer
+import com.omarkamal.laserjetbridge.pcl.Pcl5Encoder
 import com.omarkamal.laserjetbridge.server.PrintServerService
 import com.omarkamal.laserjetbridge.usb.UsbPrinterManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
@@ -169,6 +173,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnPrintNow.setOnClickListener { sendPrintJob() }
+        binding.btnPrintDirectOtg.setOnClickListener { printDirectViaOtg() }
 
         binding.btnToggleServer.setOnClickListener {
             if (PrintServerService.state.value.running) {
@@ -187,18 +192,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnDiagnoseUsb.setOnClickListener { runUsbDiagnostics() }
+
         binding.btnRefreshUsb.setOnClickListener {
-            val intent = Intent(this, PrintServerService::class.java).apply {
-                action = PrintServerService.ACTION_REFRESH_USB
+            runUsbDiagnostics()
+            if (PrintServerService.state.value.running) {
+                val intent = Intent(this, PrintServerService::class.java).apply {
+                    action = PrintServerService.ACTION_REFRESH_USB
+                }
+                startService(intent)
             }
-            startService(intent)
+        }
+
+        binding.btnQuickTextTest.setOnClickListener {
+            sendRawDirectOtg(Pcl5Encoder.buildSimpleTextTest(), "اختبار نص سريع")
         }
 
         binding.btnTestPage.setOnClickListener {
-            val intent = Intent(this, PrintServerService::class.java).apply {
-                action = PrintServerService.ACTION_TEST_PAGE
-            }
-            startService(intent)
+            val st = PrintServerService.state.value
+            val pcl = DocumentRenderer.buildTestPagePcl5(st.ipAddress, st.port)
+            sendRawDirectOtg(pcl, "صفحة اختبار رسوم")
         }
     }
 
@@ -286,6 +299,115 @@ class MainActivity : AppCompatActivity() {
                 toast("تم إرسال $pages صفحة للطباعة")
             }.onFailure { err ->
                 binding.tvClientStatus.text = "فشل: ${err.message}"
+                toast("فشل: ${err.message}")
+            }
+        }
+    }
+
+    private fun currentPrintOptions(): PrintOptions = PrintOptions(
+        paperSize = PaperSize.values()[binding.spPaperSize.selectedItemPosition],
+        orientation = Orientation.values()[binding.spOrientation.selectedItemPosition],
+        dpi = if (binding.dpiToggle.checkedButtonId == R.id.btnDpi600) 600 else 300,
+        copies = copiesCount,
+        pageRange = binding.etPageRange.text?.toString().orEmpty(),
+        fitMode = FitMode.values()[binding.spFitMode.selectedItemPosition],
+        contrast = ContrastMode.values()[binding.spContrast.selectedItemPosition],
+        dithering = binding.swDithering.isChecked
+    )
+
+    private fun printDirectViaOtg() {
+        val uri = selectedFileUri
+        if (uri == null) {
+            toast("اختر ملف PDF أو صورة أولاً")
+            return
+        }
+        val usb = UsbPrinterManager(this)
+        val device = usb.findPrinterDevice()
+        if (device == null) {
+            toast("الطابعة غير متصلة بكابل OTG")
+            binding.tvClientStatus.text = "الطابعة غير متصلة بكابل OTG"
+            return
+        }
+        if (!usb.hasPermission(device)) {
+            usb.requestPermission(device)
+            toast("اضغط موافقة على إذن USB ثم أعد المحاولة")
+            return
+        }
+
+        val options = currentPrintOptions()
+        binding.btnPrintDirectOtg.isEnabled = false
+        binding.pbPrint.visibility = View.VISIBLE
+        binding.tvClientStatus.text = "جاري الطباعة مباشرة عبر كابل OTG..."
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tempFile = File.createTempFile("direct_otg_", if (selectedFileIsPdf) ".pdf" else ".img", cacheDir)
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                        } ?: throw IllegalStateException("تعذر قراءة الملف")
+                        DocumentRenderer.renderToPcl5Stream(tempFile, selectedFileIsPdf, options) { chunk ->
+                            usb.sendRawData(device, chunk)
+                        }
+                    } finally {
+                        tempFile.delete()
+                    }
+                }
+            }
+            binding.btnPrintDirectOtg.isEnabled = true
+            binding.pbPrint.visibility = View.GONE
+            result.onSuccess { pages ->
+                binding.tvClientStatus.text = "تمت الطباعة مباشرة عبر OTG ($pages صفحة)"
+                toast("تمت طباعة $pages صفحة عبر OTG")
+            }.onFailure { err ->
+                binding.tvClientStatus.text = "فشل OTG: ${err.message}"
+                toast("فشل: ${err.message}")
+            }
+        }
+    }
+
+    private fun runUsbDiagnostics() {
+        binding.tvUsbDiagnostics.text = "جاري فحص الطابعة والوصلة..."
+        lifecycleScope.launch {
+            val report = withContext(Dispatchers.IO) {
+                UsbPrinterManager(this@MainActivity).runDiagnostics()
+            }
+            val text = buildString {
+                appendLine(if (report.readyToPrint) "✅ الطابعة متصلة ومستجيبة!" else "❌ الطابعة غير جاهزة")
+                appendLine("الجهاز: ${report.deviceSummary}")
+                appendLine("الحالة: ${report.portStatusText}")
+                if (!report.ieee1284Id.isNullOrBlank()) {
+                    append("هوية الطابعة (IEEE 1284): ${report.ieee1284Id}")
+                }
+            }
+            binding.tvUsbDiagnostics.text = text
+            binding.tvUsbStatus.text = "طابعة OTG: ${report.deviceSummary}"
+        }
+    }
+
+    private fun sendRawDirectOtg(data: ByteArray, label: String) {
+        val usb = UsbPrinterManager(this)
+        val device = usb.findPrinterDevice()
+        if (device == null) {
+            toast("وصل الطابعة بكابل OTG أولاً")
+            return
+        }
+        if (!usb.hasPermission(device)) {
+            usb.requestPermission(device)
+            toast("اضغط موافقة على إذن USB ثم أعد المحاولة")
+            return
+        }
+        binding.tvServerLog.text = "جاري إرسال ($label)..."
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { usb.sendRawData(device, data) }
+            }
+            res.onSuccess {
+                binding.tvServerLog.text = "✅ تم إرسال ($label) بنجاح (${data.size} بايت)"
+                toast("تم الإرسال للطابعة")
+            }.onFailure { err ->
+                binding.tvServerLog.text = "❌ فشل ($label): ${err.message}"
                 toast("فشل: ${err.message}")
             }
         }
